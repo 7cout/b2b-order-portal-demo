@@ -17,12 +17,23 @@
   body {
     background: #ffffff !important;
     color: #0f172a !important;
-    font-size: 11pt;
+    font-size: 10.5pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .print-card-flat {
     box-shadow: none !important;
     border-color: #cbd5e1 !important;
+    break-inside: avoid;
+  }
+
+  .print-section-flat {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .print-row-avoid {
     break-inside: avoid;
   }
 

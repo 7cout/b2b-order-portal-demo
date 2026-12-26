@@ -60,7 +60,7 @@ function handleFormSubmit(): void {
 
 <template>
   <section
-    class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 print-card-flat"
+    class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 print-section-flat"
     aria-label="История обработки и комментарии менеджеру"
   >
     <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -121,7 +121,7 @@ function handleFormSubmit(): void {
       <li
         v-for="ev in order.events"
         :key="ev.id"
-        class="ml-5"
+        class="ml-5 print-row-avoid"
       >
         <span
           :class="[

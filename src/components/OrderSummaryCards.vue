@@ -54,7 +54,7 @@ async function copyPayerDetails(): Promise<void> {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-2 print:grid-cols-2 print:gap-3">
     <!-- Карточка 1: Итог и счёт (единственное место кнопок PDF — ADR-012) -->
     <section
       class="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 sm:p-5 print-card-flat"

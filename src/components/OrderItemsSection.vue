@@ -122,7 +122,7 @@ const unestimatedActiveCount = computed(
 
 <template>
   <section
-    class="rounded-xl border border-slate-200 bg-white overflow-hidden print-card-flat"
+    class="rounded-xl border border-slate-200 bg-white overflow-hidden print-section-flat"
     aria-label="Товарные позиции заявки"
   >
     <!-- Заголовок секции и лаконичные табы по статусам строк (без CSV и чипов сроков — ADR-012) -->
@@ -193,7 +193,7 @@ const unestimatedActiveCount = computed(
             v-for="item in order.items"
             v-show="isItemVisible(item)"
             :key="item.id"
-            :class="['align-top transition-colors print:!table-row', getRowAccentClass(item)]"
+            :class="['align-top transition-colors print:!table-row print-row-avoid', getRowAccentClass(item)]"
           >
             <td class="py-3.5 pl-5 pr-2 font-mono text-xs text-slate-500 tabular-nums">
               {{ formatLineNumber(item.lineNumber) }}
@@ -516,7 +516,7 @@ const unestimatedActiveCount = computed(
     </div>
 
     <!-- Подвал итогов по спецификации -->
-    <div class="border-t border-slate-200 bg-slate-50 px-4 py-3.5 sm:px-5">
+    <div class="border-t border-slate-200 bg-slate-50 px-4 py-3.5 sm:px-5 print-row-avoid">
       <template v-if="isOrderCancelled">
         <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
           <div class="text-xs sm:text-sm text-slate-600">

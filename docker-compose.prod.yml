@@ -22,7 +22,7 @@ services:
       timeout: 3s
       retries: 10
 
-  app:
+  portal-app:
     build: .
     container_name: b2b-portal-app
     restart: unless-stopped
@@ -60,7 +60,7 @@ services:
     profiles: ["standalone"]
     restart: unless-stopped
     depends_on:
-      app:
+      portal-app:
         condition: service_healthy
     ports:
       - "80:80"

@@ -81,8 +81,8 @@ const barToneClasses: Record<BadgeTone, string> = {
             :class="[
               'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
               step.tone === 'slate'
-                ? 'border-slate-400 bg-slate-500 text-white'
-                : 'border-emerald-500 bg-emerald-500 text-white',
+                ? 'border-slate-400 bg-slate-500 text-white print:bg-white print:text-slate-700 print:border-slate-500'
+                : 'border-emerald-500 bg-emerald-500 text-white print:bg-emerald-50 print:text-emerald-700 print:border-emerald-600',
             ]"
           >
             <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -114,12 +114,12 @@ const barToneClasses: Record<BadgeTone, string> = {
             {{ step.index }}
           </span>
 
-          <!-- Соединительная линия -->
+          <!-- Соединительная линия (border-t печатается даже при отключённых фонах браузера) -->
           <div
             v-if="idx < stepper.steps.length - 1"
             :class="[
-              'mx-2 h-0.5 flex-1 rounded',
-              step.state === 'completed' ? 'bg-emerald-400' : 'bg-slate-200',
+              'mx-2 flex-1 border-t-2',
+              step.state === 'completed' ? 'border-emerald-400' : 'border-slate-200',
             ]"
             aria-hidden="true"
           />
