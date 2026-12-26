@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Test (PostgreSQL 16) & Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app_secret
+          POSTGRES_DB: b2b_portal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U app -d b2b_portal"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgres://app:app_secret@localhost:5432/b2b_portal
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Typecheck (vue-tsc)
+        run: npm run typecheck
+
+      - name: Run unit & PostgreSQL integration tests (Vitest)
+        run: npm test
+
+      - name: Build client (dist/) and server (dist-server/)
+        run: npm run build
+
+      - name: Verify production Docker image build
+        run: docker build -t b2b-order-portal-demo:ci .

@@ -1,0 +1,4 @@
+{$APP_DOMAIN:demo-portal.7cout.ru} {
+	encode zstd gzip
+	reverse_proxy b2b-portal-app:3000
+}

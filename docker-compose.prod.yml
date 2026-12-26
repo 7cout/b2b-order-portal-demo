@@ -1,0 +1,86 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}
+      POSTGRES_DB: b2b_portal
+    # Порт 5432 НЕ проброшен наружу: БД изолирована во внутренней сети backend
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d b2b_portal"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    container_name: b2b-portal-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Порт 3000 НЕ проброшен наружу: трафик поступает только от reverse-proxy Caddy по Docker-сети
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}@db:5432/b2b_portal
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-30}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+    networks:
+      - backend
+      - caddy_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  # Опциональный встроенный Caddy для чистого VPS (--profile standalone).
+  # На сервере с уже запущенным общим контейнером Caddy этот профиль не включается —
+  # достаточно подключить b2b-portal-app к внешней сети CADDY_NETWORK (см. README.md и ADR-011).
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["standalone"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-demo-portal.7cout.ru}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - caddy_net
+
+networks:
+  backend:
+    driver: bridge
+    internal: true
+  caddy_net:
+    external: true
+    name: ${CADDY_NETWORK:-caddy_net}
+
+volumes:
+  pg_data:
+  caddy_data:
+  caddy_config:
