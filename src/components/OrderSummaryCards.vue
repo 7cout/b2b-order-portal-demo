@@ -11,12 +11,17 @@ const props = defineProps<{
 const toast = useToast();
 const isPayerOpenOnMobile = ref(false);
 
+const isCancelled = computed(() => props.order.processingStatus === 'cancelled');
+
 const unestimatedCount = computed(
   () => props.order.pendingCount + props.order.unavailableCount,
 );
 
 const totalHeadingLabel = computed(() => {
   const o = props.order;
+  if (o.processingStatus === 'cancelled') {
+    return `Заявка отменена (${o.totalCount} поз.)`;
+  }
   if (o.processedCount === 0) {
     return `Стоимость уточняется (в работе ${o.activeCount} поз.)`;
   }
@@ -64,31 +69,56 @@ async function copyPayerDetails(): Promise<void> {
           {{ totalHeadingLabel }}
         </div>
 
-        <!-- Главная сумма (не выглядит как 0 ₽, если ни одна позиция ещё не оценена — ADR-007) -->
+        <!-- Главная сумма (для cancelled без ложного «Ожидает оценки», для 0 matched без «0,00 ₽») -->
         <div class="mt-1 flex flex-wrap items-baseline gap-2.5">
-          <span
-            v-if="order.processedCount > 0"
-            class="text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-3xl"
-          >
-            {{ formatKopecks(order.totalKopecks) }}
-          </span>
-          <span
-            v-else
-            class="text-xl font-semibold text-slate-500 sm:text-2xl"
-          >
-            — · Ожидает оценки
-          </span>
+          <template v-if="isCancelled">
+            <span
+              v-if="order.processedCount > 0"
+              class="text-2xl font-bold tracking-tight text-slate-400 line-through tabular-nums sm:text-3xl"
+            >
+              {{ formatKopecks(order.totalKopecks) }}
+            </span>
+            <span
+              v-else
+              class="text-xl font-semibold text-slate-500 sm:text-2xl"
+            >
+              — · Заявка отменена
+            </span>
+            <span
+              class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200"
+            >
+              Не подлежит оплате
+            </span>
+          </template>
 
-          <span
-            v-if="order.isPreliminaryTotal && order.processedCount > 0"
-            class="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200"
-          >
-            Предварительный расчёт
-          </span>
+          <template v-else>
+            <span
+              v-if="order.processedCount > 0"
+              class="text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-3xl"
+            >
+              {{ formatKopecks(order.totalKopecks) }}
+            </span>
+            <span
+              v-else
+              class="text-xl font-semibold text-slate-500 sm:text-2xl"
+            >
+              — · Ожидает оценки
+            </span>
+
+            <span
+              v-if="order.isPreliminaryTotal && order.processedCount > 0"
+              class="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200"
+            >
+              Предварительный расчёт
+            </span>
+          </template>
         </div>
 
         <!-- Примечание по НДС и неоценённым позициям -->
-        <p class="mt-2 text-xs leading-relaxed text-slate-600">
+        <p v-if="isCancelled" class="mt-2 text-xs leading-relaxed text-slate-500">
+          Расчёт стоимости и подбор позиций закрыты в связи с отменой заявки.
+        </p>
+        <p v-else class="mt-2 text-xs leading-relaxed text-slate-600">
           {{ order.vatNote }}
           <template v-if="unestimatedCount > 0">
             <span class="font-medium text-amber-800">
@@ -128,7 +158,19 @@ async function copyPayerDetails(): Promise<void> {
 
       <!-- Блок PDF-счёта -->
       <div class="mt-4 border-t border-slate-100 pt-4">
-        <template v-if="order.invoice">
+        <template v-if="isCancelled">
+          <div class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600">
+            <template v-if="order.invoice">
+              Счёт <span class="font-mono font-semibold text-slate-700">{{ order.invoice.number }}</span>
+              аннулирован в связи с отменой заявки и не подлежит оплате.
+            </template>
+            <template v-else>
+              Заявка отменена — счёт на оплату не выставлялся и не требуется.
+            </template>
+          </div>
+        </template>
+
+        <template v-else-if="order.invoice">
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="text-slate-700">
               Счёт

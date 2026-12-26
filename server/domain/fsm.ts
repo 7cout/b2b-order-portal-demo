@@ -29,6 +29,7 @@ export interface OrderFsmState {
   paidKopecks: number;
   items: readonly DomainOrderItem[];
   invoice: Pick<DomainInvoice, 'invoiceNumber' | 'amountKopecks'> | null;
+  hasCancelRequest?: boolean;
 }
 
 const EXCLUDE_ALLOWED_PROCESSING: ReadonlySet<ProcessingStatus> = new Set([
@@ -61,7 +62,6 @@ const DIRECT_CANCEL_ALLOWED_PROCESSING: ReadonlySet<ProcessingStatus> = new Set(
 const DIRECT_CANCEL_ALLOWED_PAYMENT: ReadonlySet<PaymentStatus> = new Set([
   'not_invoiced',
   'unpaid',
-  'payment_reported',
 ]);
 
 /**
@@ -195,10 +195,12 @@ export function getAllowedActions(state: OrderFsmState): OrderAction[] {
   ) {
     actions.push('cancel_order');
   } else if (
-    (processingStatus === 'confirmed' &&
-      (paymentStatus === 'partially_paid' || paymentStatus === 'paid')) ||
-    processingStatus === 'in_delivery' ||
-    processingStatus === 'delivery_issue'
+    !state.hasCancelRequest &&
+    (paymentStatus === 'payment_reported' ||
+      (processingStatus === 'confirmed' &&
+        (paymentStatus === 'partially_paid' || paymentStatus === 'paid')) ||
+      processingStatus === 'in_delivery' ||
+      processingStatus === 'delivery_issue')
   ) {
     actions.push('request_cancel');
   }
@@ -480,26 +482,40 @@ export function applyOrderAction(
         !DIRECT_CANCEL_ALLOWED_PAYMENT.has(paymentStatus)
       ) {
         throw new InvalidTransitionError(
-          'Прямая отмена недоступна после зачисления оплаты или передачи заказа в отгрузку. Отправьте запрос на отмену менеджеру.',
+          'Прямая отмена недоступна после уведомления об оплате, зачисления средств или передачи заказа в отгрузку. Отправьте запрос на отмену менеджеру.',
         );
       }
 
+      const invoiceVoidSuffix =
+        invoice !== null
+          ? ` Выставленный счёт ${invoice.invoiceNumber} аннулирован и не подлежит оплате.`
+          : '';
+
       return {
         processingStatus: 'cancelled',
-        paymentStatus,
+        paymentStatus: 'not_invoiced',
         items: [...items],
         autoExcludedLineNumbers: [],
         event: {
           actorType: 'client',
           eventType: 'order_cancelled',
           title: 'Заявка отменена покупателем',
-          description: comment ? `Причина отмены: ${comment}` : 'Отменена покупателем до оплаты и отгрузки.',
+          description: comment
+            ? `Причина отмены: ${comment}.${invoiceVoidSuffix}`
+            : `Отменена покупателем до оплаты и отгрузки.${invoiceVoidSuffix}`,
         },
       };
     }
 
     case 'request_cancel': {
+      if (state.hasCancelRequest) {
+        throw new InvalidTransitionError(
+          'Запрос на отмену этой заявки уже отправлен менеджеру. Дополнительные детали можно указать в комментарии ниже.',
+        );
+      }
+
       const canRequestCancel =
+        paymentStatus === 'payment_reported' ||
         (processingStatus === 'confirmed' &&
           (paymentStatus === 'partially_paid' || paymentStatus === 'paid')) ||
         processingStatus === 'in_delivery' ||
@@ -507,7 +523,7 @@ export function applyOrderAction(
 
       if (!canRequestCancel) {
         throw new InvalidTransitionError(
-          'Запрос отмены через менеджера используется только для оплаченных или отгружаемых заказов.',
+          'Запрос отмены через менеджера используется после уведомления об оплате, при зачисленной оплате или на этапе отгрузки.',
         );
       }
 
@@ -535,6 +551,14 @@ export function applyOrderAction(
       }
 
       const fromIssue = processingStatus === 'delivery_issue';
+      const baseDescription =
+        comment ??
+        (fromIssue
+          ? 'Покупатель подтвердил устранение расхождений и полную приёмку поставки.'
+          : 'Товар принят на объекте покупателя в полном объёме без замечаний.');
+      const cancelNote = state.hasCancelRequest
+        ? ' Ранее отправленный запрос на отмену аннулирован в связи с подтверждением получения.'
+        : '';
 
       return {
         processingStatus: 'completed',
@@ -547,11 +571,7 @@ export function applyOrderAction(
           title: fromIssue
             ? 'Проблема урегулирована, получение подтверждено'
             : 'Получение товара подтверждено покупателем',
-          description:
-            comment ??
-            (fromIssue
-              ? 'Покупатель подтвердил устранение расхождений и полную приёмку поставки.'
-              : 'Товар принят на объекте покупателя в полном объёме без замечаний.'),
+          description: `${baseDescription}${cancelNote}`,
         },
       };
     }

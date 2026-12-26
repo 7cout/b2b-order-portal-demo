@@ -182,7 +182,26 @@ async function handleResetOrder(): Promise<void> {
             :status="order.processingStatus"
             :suffix="processingBadgeSuffix"
           />
-          <StatusBadge kind="payment" :status="order.paymentStatus" />
+          <span
+            v-if="
+              order.hasCancelRequest &&
+              order.processingStatus !== 'cancelled' &&
+              order.processingStatus !== 'completed' &&
+              order.processingStatus !== 'closed_with_issue'
+            "
+            class="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs sm:text-sm font-medium leading-none text-amber-800 whitespace-nowrap"
+          >
+            <span class="h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+            <span>Запрошена отмена</span>
+          </span>
+          <span
+            v-if="order.processingStatus === 'cancelled' && order.invoice !== null"
+            class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs sm:text-sm font-medium leading-none text-slate-600 whitespace-nowrap"
+          >
+            <span class="h-2 w-2 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+            <span>Счёт аннулирован</span>
+          </span>
+          <StatusBadge v-else kind="payment" :status="order.paymentStatus" />
         </div>
       </div>
 

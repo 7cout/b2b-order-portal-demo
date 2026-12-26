@@ -228,7 +228,7 @@ export class PostgresOrderRepository implements OrderRepository {
 
     const orderIds = ordersRes.rows.map((row) => row.id);
 
-    const [itemsRes, invoicesRes] = await Promise.all([
+    const [itemsRes, invoicesRes, cancelReqRes] = await Promise.all([
       pool.query<OrderItemRow>(
         `SELECT *
          FROM order_items
@@ -241,6 +241,13 @@ export class PostgresOrderRepository implements OrderRepository {
          FROM invoices
          WHERE order_id = ANY($1::uuid[])
          ORDER BY issued_at DESC`,
+        [orderIds],
+      ),
+      pool.query<{ order_id: string }>(
+        `SELECT DISTINCT order_id
+         FROM order_events
+         WHERE order_id = ANY($1::uuid[])
+           AND event_type = 'cancel_requested'`,
         [orderIds],
       ),
     ]);
@@ -259,6 +266,8 @@ export class PostgresOrderRepository implements OrderRepository {
       }
     }
 
+    const cancelRequestedOrderIds = new Set(cancelReqRes.rows.map((r) => r.order_id));
+
     const entries: StoredOrderListEntry[] = ordersRes.rows.map((row) => ({
       id: row.id,
       orderNumber: row.order_number,
@@ -275,6 +284,7 @@ export class PostgresOrderRepository implements OrderRepository {
       updatedAt: toIsoString(row.updated_at),
       items: itemsByOrder.get(row.id) ?? [],
       invoice: invoiceByOrder.get(row.id) ?? null,
+      hasCancelRequest: cancelRequestedOrderIds.has(row.id),
     }));
 
     return sortOrdersCanonically(entries);

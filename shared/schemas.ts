@@ -208,6 +208,7 @@ export const orderDetailDtoSchema = z.object({
   allowedActions: z.array(z.enum(ORDER_ACTIONS)),
   canEditItems: z.boolean(),
   canComment: z.boolean(),
+  hasCancelRequest: z.boolean(),
 });
 
 export type OrderDetailDto = z.infer<typeof orderDetailDtoSchema>;
@@ -233,6 +234,7 @@ export const orderSummaryDtoSchema = z.object({
   isPreliminaryTotal: z.boolean(),
   hasInvoice: z.boolean(),
   invoiceIsStale: z.boolean(),
+  hasCancelRequest: z.boolean(),
   updatedAt: z.string(),
   createdAt: z.string(),
 });

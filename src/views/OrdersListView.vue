@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { formatKopecks } from '../../shared/money';
 import type { OrganizationDto, OrderSummaryDto } from '../../shared/schemas';
 import {
@@ -14,7 +14,7 @@ import { apiClient, ApiClientError } from '../api/client';
 import StatusBadge from '../components/StatusBadge.vue';
 import { useOrder } from '../composables/useOrder';
 
-const { isMutating, refreshDemoCatalog, resetAllSessionChanges } = useOrder();
+const { isMutating, sessionResetCounter, refreshDemoCatalog, resetAllSessionChanges } = useOrder();
 
 const orders = ref<OrderSummaryDto[]>([]);
 const organization = ref<OrganizationDto | null>(null);
@@ -56,6 +56,10 @@ async function fetchOrders(): Promise<void> {
 }
 
 onMounted(() => {
+  void fetchOrders();
+});
+
+watch(sessionResetCounter, () => {
   void fetchOrders();
 });
 
@@ -283,38 +287,70 @@ function formatDateMsk(iso: string): string {
               </td>
 
               <td class="py-3.5 px-3">
-                <StatusBadge
-                  kind="processing"
-                  :status="item.processingStatus"
-                  :suffix="item.pendingCount > 0 ? `${item.processedCount}/${item.activeCount}` : undefined"
-                  compact
-                />
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge
+                    kind="processing"
+                    :status="item.processingStatus"
+                    :suffix="item.processingStatus !== 'cancelled' && item.pendingCount > 0 ? `${item.processedCount}/${item.activeCount}` : undefined"
+                    compact
+                  />
+                  <span
+                    v-if="
+                      item.hasCancelRequest &&
+                      item.processingStatus !== 'cancelled' &&
+                      item.processingStatus !== 'completed' &&
+                      item.processingStatus !== 'closed_with_issue'
+                    "
+                    class="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium leading-none text-amber-800 whitespace-nowrap"
+                  >
+                    <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                    <span>Запрошена отмена</span>
+                  </span>
+                </div>
               </td>
 
               <td class="py-3.5 px-3">
-                <StatusBadge kind="payment" :status="item.paymentStatus" compact />
+                <span
+                  v-if="item.processingStatus === 'cancelled' && item.hasInvoice"
+                  class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium leading-none text-slate-600 whitespace-nowrap"
+                >
+                  <span class="h-2 w-2 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+                  <span>Счёт аннулирован</span>
+                </span>
+                <StatusBadge v-else kind="payment" :status="item.paymentStatus" compact />
               </td>
 
               <td class="py-3.5 px-3 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                <div>{{ getPositionsLabel(item) }}</div>
-                <div v-if="item.pendingCount > 0" class="text-amber-700">
-                  {{ item.pendingCount }} в подборе
-                </div>
-                <div v-else-if="item.unavailableCount > 0" class="text-rose-700">
-                  {{ item.unavailableCount }} нет в наличии
-                </div>
+                <template v-if="item.processingStatus === 'cancelled'">
+                  <div class="text-slate-500">{{ item.totalCount }} поз.</div>
+                </template>
+                <template v-else>
+                  <div>{{ getPositionsLabel(item) }}</div>
+                  <div v-if="item.pendingCount > 0" class="text-amber-700">
+                    {{ item.pendingCount }} в подборе
+                  </div>
+                  <div v-else-if="item.unavailableCount > 0" class="text-rose-700">
+                    {{ item.unavailableCount }} нет в наличии
+                  </div>
+                </template>
               </td>
 
               <td class="py-3.5 pl-3 pr-5 text-right tabular-nums whitespace-nowrap">
-                <div v-if="item.processedCount > 0" class="font-semibold text-slate-900">
-                  {{ formatKopecks(item.totalKopecks) }}
-                </div>
-                <div v-else class="text-xs font-medium text-slate-400">
-                  Ожидает оценки
-                </div>
-                <div v-if="item.isPreliminaryTotal && item.processedCount > 0" class="text-[11px] text-amber-700">
-                  предварительно
-                </div>
+                <template v-if="item.processingStatus === 'cancelled'">
+                  <div class="text-xs font-medium text-slate-400">—</div>
+                  <div class="text-[11px] text-slate-400">Отменена</div>
+                </template>
+                <template v-else>
+                  <div v-if="item.processedCount > 0" class="font-semibold text-slate-900">
+                    {{ formatKopecks(item.totalKopecks) }}
+                  </div>
+                  <div v-else class="text-xs font-medium text-slate-400">
+                    Ожидает оценки
+                  </div>
+                  <div v-if="item.isPreliminaryTotal && item.processedCount > 0" class="text-[11px] text-amber-700">
+                    предварительно
+                  </div>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -361,17 +397,39 @@ function formatDateMsk(iso: string): string {
             <StatusBadge
               kind="processing"
               :status="item.processingStatus"
-              :suffix="item.pendingCount > 0 ? `${item.processedCount}/${item.activeCount}` : undefined"
+              :suffix="item.processingStatus !== 'cancelled' && item.pendingCount > 0 ? `${item.processedCount}/${item.activeCount}` : undefined"
               compact
             />
-            <StatusBadge kind="payment" :status="item.paymentStatus" compact />
+            <span
+              v-if="
+                item.hasCancelRequest &&
+                item.processingStatus !== 'cancelled' &&
+                item.processingStatus !== 'completed' &&
+                item.processingStatus !== 'closed_with_issue'
+              "
+              class="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium leading-none text-amber-800 whitespace-nowrap"
+            >
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+              <span>Запрошена отмена</span>
+            </span>
+            <span
+              v-if="item.processingStatus === 'cancelled' && item.hasInvoice"
+              class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium leading-none text-slate-600 whitespace-nowrap"
+            >
+              <span class="h-2 w-2 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+              <span>Счёт аннулирован</span>
+            </span>
+            <StatusBadge v-else kind="payment" :status="item.paymentStatus" compact />
           </div>
 
           <div class="mt-3 flex items-baseline justify-between border-t border-slate-100 pt-2.5 text-xs">
             <span class="text-slate-500 tabular-nums">
-              {{ getPositionsLabel(item) }}
+              {{ item.processingStatus === 'cancelled' ? `${item.totalCount} поз.` : getPositionsLabel(item) }}
             </span>
-            <span v-if="item.processedCount > 0" class="text-sm font-bold text-slate-900 tabular-nums">
+            <span v-if="item.processingStatus === 'cancelled'" class="font-medium text-slate-400">
+              Отменена
+            </span>
+            <span v-else-if="item.processedCount > 0" class="text-sm font-bold text-slate-900 tabular-nums">
               {{ formatKopecks(item.totalKopecks) }}
             </span>
             <span v-else class="font-medium text-slate-400">

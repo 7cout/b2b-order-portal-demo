@@ -56,6 +56,7 @@ export interface StoredOrderListEntry {
   updatedAt: string;
   items: DomainOrderItem[];
   invoice: DomainInvoice | null;
+  hasCancelRequest: boolean;
 }
 
 export interface OrderMutationPlan {

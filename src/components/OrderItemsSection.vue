@@ -14,6 +14,10 @@ const emit = defineEmits<{
   toggleItem: [lineNumber: number, operation: 'exclude' | 'restore'];
 }>();
 
+const isOrderCancelled = computed(() => props.order.processingStatus === 'cancelled');
+const isOrderCompleted = computed(() => props.order.processingStatus === 'completed');
+const isOrderClosedWithIssue = computed(() => props.order.processingStatus === 'closed_with_issue');
+
 type ItemTabKey = 'all' | OrderItemStatus;
 
 const selectedTab = ref<ItemTabKey>('all');
@@ -52,7 +56,11 @@ const availableTabs = computed(() => {
     tabs.push({ key: 'matched', label: 'Подобраны', count: c.matched });
   }
   if (c.pending > 0) {
-    tabs.push({ key: 'pending', label: 'В подборе', count: c.pending });
+    tabs.push({
+      key: 'pending',
+      label: isOrderCancelled.value ? 'Подбор прекращён' : 'В подборе',
+      count: c.pending,
+    });
   }
   if (c.unavailable > 0) {
     tabs.push({ key: 'unavailable', label: 'Нет в наличии', count: c.unavailable });
@@ -82,27 +90,27 @@ function formatLineNumber(num: number): string {
 }
 
 function getRowAccentClass(item: OrderItemDto): string {
+  if (item.status === 'excluded' || isOrderCancelled.value) {
+    return 'bg-slate-50/70 text-slate-500';
+  }
   if (item.status === 'pending') {
     return 'bg-amber-50/50 border-l-4 border-l-amber-400';
   }
   if (item.status === 'unavailable') {
     return 'bg-rose-50/40 border-l-4 border-l-rose-400';
   }
-  if (item.status === 'excluded') {
-    return 'bg-slate-50/80 text-slate-500';
-  }
   return 'bg-white hover:bg-slate-50/60';
 }
 
 function getMobileCardClass(item: OrderItemDto): string {
+  if (item.status === 'excluded' || isOrderCancelled.value) {
+    return 'border-slate-200 bg-slate-50/70 text-slate-500';
+  }
   if (item.status === 'pending') {
     return 'border-amber-200 border-l-4 border-l-amber-400 bg-amber-50/40';
   }
   if (item.status === 'unavailable') {
     return 'border-rose-200 border-l-4 border-l-rose-400 bg-rose-50/30';
-  }
-  if (item.status === 'excluded') {
-    return 'border-slate-200 bg-slate-50/80 text-slate-500';
   }
   return 'border-slate-200 bg-white';
 }
@@ -218,7 +226,21 @@ const unestimatedActiveCount = computed(
               </div>
 
               <div
-                v-else-if="item.status === 'pending' || (item.status === 'excluded' && item.previousStatus === 'pending')"
+                v-else-if="item.status === 'excluded'"
+                class="mt-1 text-xs text-slate-400"
+              >
+                Исключена из заказа (не входит в расчёт и поставку)
+              </div>
+
+              <div
+                v-else-if="isOrderCancelled"
+                class="mt-1 text-xs text-slate-500"
+              >
+                Подбор прекращён (заявка отменена)
+              </div>
+
+              <div
+                v-else-if="item.status === 'pending'"
                 class="mt-1 text-xs font-medium text-amber-800"
               >
                 Менеджер подбирает товар поставщика и уточняет стоимость
@@ -247,13 +269,15 @@ const unestimatedActiveCount = computed(
             <!-- Цена (никогда не показывает 0,00 ₽ для null) -->
             <td class="py-3.5 px-3 text-right whitespace-nowrap tabular-nums">
               <template v-if="item.unitPriceKopecks !== null">
-                <span :class="item.status === 'excluded' ? 'line-through text-slate-400' : 'text-slate-800'">
+                <span :class="item.status === 'excluded' || isOrderCancelled ? 'line-through text-slate-400' : 'text-slate-800'">
                   {{ formatKopecks(item.unitPriceKopecks) }}
                 </span>
               </template>
               <template v-else>
                 <div class="text-slate-400 font-medium">—</div>
-                <div class="text-[11px] text-amber-700">Уточняется</div>
+                <div v-if="item.status !== 'excluded' && !isOrderCancelled" class="text-[11px] text-amber-700">
+                  Уточняется
+                </div>
               </template>
             </td>
 
@@ -263,7 +287,7 @@ const unestimatedActiveCount = computed(
                 <span
                   :class="[
                     'font-semibold',
-                    item.status === 'excluded' ? 'line-through text-slate-400' : 'text-slate-900',
+                    item.status === 'excluded' || isOrderCancelled ? 'line-through text-slate-400' : 'text-slate-900',
                   ]"
                 >
                   {{ formatKopecks(item.lineTotalKopecks) }}
@@ -271,18 +295,53 @@ const unestimatedActiveCount = computed(
               </template>
               <template v-else>
                 <div class="text-slate-400 font-medium">—</div>
-                <div class="text-[11px] text-amber-700">Уточняется</div>
+                <div v-if="item.status !== 'excluded' && !isOrderCancelled" class="text-[11px] text-amber-700">
+                  Уточняется
+                </div>
               </template>
             </td>
 
             <!-- Срок отгрузки, статус строки и действие исключения/возврата -->
             <td class="py-3.5 pl-3 pr-5 text-right">
-              <div class="text-xs text-slate-600">
-                {{ item.shippingEta ?? 'Уточняется' }}
+              <div class="text-xs text-slate-500">
+                <template v-if="item.status === 'excluded' || isOrderCancelled">
+                  Не поставляется
+                </template>
+                <template v-else-if="isOrderCompleted && item.status === 'matched'">
+                  Доставлена
+                </template>
+                <template v-else-if="isOrderClosedWithIssue && item.status === 'matched'">
+                  Поставка закрыта
+                </template>
+                <template v-else>
+                  {{ item.shippingEta ?? 'Уточняется' }}
+                </template>
               </div>
 
               <div class="mt-1.5 flex flex-col items-end gap-1.5">
-                <StatusBadge kind="item" :status="item.status" compact />
+                <span
+                  v-if="isOrderCancelled && (item.status === 'pending' || item.status === 'unavailable')"
+                  class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium leading-none text-slate-600 whitespace-nowrap"
+                >
+                  <span class="h-2 w-2 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+                  <span>Подбор прекращён</span>
+                </span>
+                <span
+                  v-else-if="isOrderCompleted && item.status === 'matched'"
+                  class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium leading-none text-emerald-700 whitespace-nowrap"
+                >
+                  <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span>Получена</span>
+                </span>
+                <StatusBadge v-else kind="item" :status="item.status" compact />
 
                 <button
                   v-if="item.canExclude"
@@ -331,7 +390,29 @@ const unestimatedActiveCount = computed(
             </span>
           </div>
 
-          <StatusBadge kind="item" :status="item.status" compact />
+          <span
+            v-if="isOrderCancelled && (item.status === 'pending' || item.status === 'unavailable')"
+            class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium leading-none text-slate-600 whitespace-nowrap"
+          >
+            <span class="h-2 w-2 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+            <span>Подбор прекращён</span>
+          </span>
+          <span
+            v-else-if="isOrderCompleted && item.status === 'matched'"
+            class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium leading-none text-emerald-700 whitespace-nowrap"
+          >
+            <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>Получена</span>
+          </span>
+          <StatusBadge v-else kind="item" :status="item.status" compact />
         </div>
 
         <div class="mt-2.5 space-y-1.5 text-xs">
@@ -344,13 +425,21 @@ const unestimatedActiveCount = computed(
 
           <div v-if="item.supplierName" class="text-sm font-semibold text-slate-900 break-words">
             <span class="text-blue-600 mr-1" aria-hidden="true">→</span>
-            <span :class="item.status === 'excluded' ? 'line-through text-slate-500 font-normal' : ''">
+            <span :class="item.status === 'excluded' || isOrderCancelled ? 'line-through text-slate-500 font-normal' : ''">
               {{ item.supplierName }}
             </span>
           </div>
 
+          <div v-else-if="item.status === 'excluded'" class="text-slate-400">
+            Исключена из заказа (не входит в расчёт и поставку)
+          </div>
+
+          <div v-else-if="isOrderCancelled" class="text-slate-500">
+            Подбор прекращён (заявка отменена)
+          </div>
+
           <div
-            v-else-if="item.status === 'pending' || (item.status === 'excluded' && item.previousStatus === 'pending')"
+            v-else-if="item.status === 'pending'"
             class="font-medium text-amber-800"
           >
             Менеджер подбирает товар поставщика и уточняет цену
@@ -372,21 +461,32 @@ const unestimatedActiveCount = computed(
             <dt class="text-slate-400">Цена за ед.</dt>
             <dd class="font-medium text-slate-800 tabular-nums">
               <template v-if="item.unitPriceKopecks !== null">
-                {{ formatKopecks(item.unitPriceKopecks) }}
+                <span :class="item.status === 'excluded' || isOrderCancelled ? 'line-through text-slate-400' : ''">
+                  {{ formatKopecks(item.unitPriceKopecks) }}
+                </span>
               </template>
+              <span v-else-if="item.status === 'excluded' || isOrderCancelled" class="text-slate-400">—</span>
               <span v-else class="text-amber-700">— (уточняется)</span>
             </dd>
           </div>
           <div>
             <dt class="text-slate-400">Отгрузка</dt>
-            <dd class="text-slate-700">{{ item.shippingEta ?? 'Уточняется' }}</dd>
+            <dd class="text-slate-700">
+              <template v-if="item.status === 'excluded' || isOrderCancelled">Не поставляется</template>
+              <template v-else-if="isOrderCompleted && item.status === 'matched'">Доставлена</template>
+              <template v-else-if="isOrderClosedWithIssue && item.status === 'matched'">Поставка закрыта</template>
+              <template v-else>{{ item.shippingEta ?? 'Уточняется' }}</template>
+            </dd>
           </div>
           <div class="text-right">
             <dt class="text-slate-400">Сумма</dt>
             <dd class="font-semibold text-slate-900 tabular-nums">
               <template v-if="item.lineTotalKopecks !== null">
-                {{ formatKopecks(item.lineTotalKopecks) }}
+                <span :class="item.status === 'excluded' || isOrderCancelled ? 'line-through text-slate-400 font-normal' : ''">
+                  {{ formatKopecks(item.lineTotalKopecks) }}
+                </span>
               </template>
+              <span v-else-if="item.status === 'excluded' || isOrderCancelled" class="font-normal text-slate-400">—</span>
               <span v-else class="font-medium text-amber-700">— (уточняется)</span>
             </dd>
           </div>
@@ -417,35 +517,51 @@ const unestimatedActiveCount = computed(
 
     <!-- Подвал итогов по спецификации -->
     <div class="border-t border-slate-200 bg-slate-50 px-4 py-3.5 sm:px-5">
-      <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-        <div class="text-xs sm:text-sm text-slate-700">
-          <template v-if="order.processedCount > 0">
-            Итого по <strong class="tabular-nums">{{ order.processedCount }}</strong> подобранным
-            позициям (<span class="tabular-nums">{{ order.matchedQuantityTotal }}</span> ед.):
-          </template>
-          <template v-else>
-            Подобранных позиций с зафиксированной ценой пока нет:
-          </template>
+      <template v-if="isOrderCancelled">
+        <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+          <div class="text-xs sm:text-sm text-slate-600">
+            Заявка отменена — подбор позиций и расчёт стоимости прекращены.
+          </div>
+          <div class="text-sm font-semibold text-slate-500 text-right">
+            Не подлежит оплате
+          </div>
+        </div>
+        <p v-if="order.processedCount > 0" class="mt-1 text-xs text-slate-500">
+          Ранее оценённые позиции ({{ order.processedCount }} поз.) не участвуют в поставке.
+        </p>
+      </template>
+
+      <template v-else>
+        <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+          <div class="text-xs sm:text-sm text-slate-700">
+            <template v-if="order.processedCount > 0">
+              Итого по <strong class="tabular-nums">{{ order.processedCount }}</strong> подобранным
+              позициям (<span class="tabular-nums">{{ order.matchedQuantityTotal }}</span> ед.):
+            </template>
+            <template v-else>
+              Подобранных позиций с зафиксированной ценой пока нет:
+            </template>
+          </div>
+
+          <div class="text-base sm:text-lg font-bold text-slate-900 tabular-nums text-right">
+            <template v-if="order.processedCount > 0">
+              {{ formatKopecks(order.totalKopecks) }}
+            </template>
+            <span v-else class="text-sm font-semibold text-slate-500">— · Ожидает оценки</span>
+          </div>
         </div>
 
-        <div class="text-base sm:text-lg font-bold text-slate-900 tabular-nums text-right">
-          <template v-if="order.processedCount > 0">
-            {{ formatKopecks(order.totalKopecks) }}
-          </template>
-          <span v-else class="text-sm font-semibold text-slate-500">— · Ожидает оценки</span>
-        </div>
-      </div>
-
-      <p
-        v-if="unestimatedActiveCount > 0"
-        class="mt-1 text-xs text-amber-800"
-      >
-        + {{ unestimatedActiveCount }} поз. ({{ order.pendingQuantityTotal }} шт./ед.) ожидает
-        оценки поставщика — итоговая сумма обновится после завершения подбора.
-      </p>
-      <p v-if="order.excludedCount > 0" class="mt-0.5 text-xs text-slate-500">
-        Исключено покупателем из расчёта: {{ order.excludedCount }} поз.
-      </p>
+        <p
+          v-if="unestimatedActiveCount > 0"
+          class="mt-1 text-xs text-amber-800"
+        >
+          + {{ unestimatedActiveCount }} поз. ({{ order.pendingQuantityTotal }} шт./ед.) ожидает
+          оценки поставщика — итоговая сумма обновится после завершения подбора.
+        </p>
+        <p v-if="order.excludedCount > 0" class="mt-0.5 text-xs text-slate-500">
+          Исключено покупателем из расчёта: {{ order.excludedCount }} поз.
+        </p>
+      </template>
     </div>
   </section>
 </template>

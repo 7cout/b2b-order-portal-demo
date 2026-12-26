@@ -16,13 +16,17 @@ const demoOrdersCatalog = ref<OrderSummaryDto[]>([]);
 const demoOrganization = ref<OrganizationDto | null>(null);
 const hasModifiedSessionOrders = ref(false);
 const isMutatingGlobal = ref(false);
+const currentOrder = ref<OrderDetailDto | null>(null);
+const isLoadingOrder = ref(false);
+const orderLoadError = ref<string | null>(null);
+const sessionResetCounter = ref(0);
 
 export function useOrder() {
   const toast = useToast();
 
-  const order = ref<OrderDetailDto | null>(null);
-  const isLoading = ref(false);
-  const loadError = ref<string | null>(null);
+  const order = currentOrder;
+  const isLoading = isLoadingOrder;
+  const loadError = orderLoadError;
 
   async function refreshDemoCatalog(): Promise<void> {
     try {
@@ -60,6 +64,7 @@ export function useOrder() {
             isPreliminaryTotal: updated.isPreliminaryTotal,
             hasInvoice: updated.invoice !== null,
             invoiceIsStale: updated.invoice?.isStale ?? false,
+            hasCancelRequest: updated.hasCancelRequest,
             updatedAt: updated.updatedAt,
           }
         : entry,
@@ -200,6 +205,7 @@ export function useOrder() {
       const res = await apiClient.resetAllOrders();
       demoOrdersCatalog.value = res.orders;
       hasModifiedSessionOrders.value = false;
+      sessionResetCounter.value += 1;
       if (order.value) {
         const fresh = await apiClient.getOrder(order.value.number);
         order.value = fresh;
@@ -224,6 +230,7 @@ export function useOrder() {
     demoOrdersCatalog,
     demoOrganization,
     hasModifiedSessionOrders,
+    sessionResetCounter,
     refreshDemoCatalog,
     loadOrder,
     performAction,

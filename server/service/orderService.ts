@@ -53,6 +53,7 @@ function toFsmState(order: StoredOrderAggregate): OrderFsmState {
           amountKopecks: order.invoice.amountKopecks,
         }
       : null,
+    hasCancelRequest: order.events.some((ev) => ev.eventType === 'cancel_requested'),
   };
 }
 
@@ -146,6 +147,7 @@ function mapAggregateToDetailDto(order: StoredOrderAggregate): OrderDetailDto {
     allowedActions,
     canEditItems,
     canComment,
+    hasCancelRequest: Boolean(fsmState.hasCancelRequest),
   };
 }
 
@@ -179,6 +181,7 @@ function mapEntryToSummaryDto(entry: StoredOrderListEntry): OrderSummaryDto {
     isPreliminaryTotal: totals.isPreliminaryTotal,
     hasInvoice: entry.invoice !== null,
     invoiceIsStale: totals.invoiceIsStale,
+    hasCancelRequest: entry.hasCancelRequest,
     updatedAt: entry.updatedAt,
     createdAt: entry.createdAt,
   };
@@ -402,6 +405,9 @@ export class OrderService {
     );
     if (!aggregate || !aggregate.invoice) {
       throw new NotFoundError('Счёт для указанной заявки не найден');
+    }
+    if (aggregate.processingStatus === 'cancelled') {
+      throw new NotFoundError('Заявка отменена — счёт аннулирован и недоступен для скачивания');
     }
 
     const filePath = ALLOWED_INVOICE_ASSETS[aggregate.invoice.assetKey];

@@ -368,9 +368,58 @@ describe('Интеграционные тесты Express API + PostgreSQL 16 (U
       }),
     });
     expect(cancelRes.status).toBe(200);
+    const cancelledCookie = extractSessionCookie(cancelRes);
     const cancelledOrder = ((await cancelRes.json()) as OrderDetailResponse).order;
     expect(cancelledOrder.processingStatus).toBe('cancelled');
+    expect(cancelledOrder.paymentStatus).toBe('not_invoiced');
     expect(cancelledOrder.allowedActions).toEqual([]);
+
+    // Аннулированный счёт отменённой заявки больше не отдаётся (404)
+    const voidInvoiceRes = await fetch(`${baseUrl}/api/v1/orders/853933/invoice`, {
+      headers: { cookie: cancelledCookie },
+    });
+    expect(voidInvoiceRes.status).toBe(404);
+
+    // После уведомления об оплате (payment_reported) прямая отмена запрещена (422) -> только request_cancel
+    const repPayRes = await fetch(`${baseUrl}/api/v1/orders/853933/actions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'report_payment', expectedVersion: 1 }),
+    });
+    expect(repPayRes.status).toBe(200);
+    const paidReportedCookie = extractSessionCookie(repPayRes);
+
+    const blockedAfterReportRes = await fetch(`${baseUrl}/api/v1/orders/853933/actions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: paidReportedCookie },
+      body: JSON.stringify({ action: 'cancel_order', expectedVersion: 2 }),
+    });
+    expect(blockedAfterReportRes.status).toBe(422);
+
+    const reqAfterReportRes = await fetch(`${baseUrl}/api/v1/orders/853933/actions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: paidReportedCookie },
+      body: JSON.stringify({
+        action: 'request_cancel',
+        comment: 'Просим проверить платёж и отменить заявку',
+        expectedVersion: 2,
+      }),
+    });
+    expect(reqAfterReportRes.status).toBe(200);
+    const afterReqOrder = ((await reqAfterReportRes.json()) as OrderDetailResponse).order;
+    expect(afterReqOrder.allowedActions).not.toContain('request_cancel');
+
+    // Повторный запрос отмены блокируется (422 INVALID_TRANSITION)
+    const dupReqCancelRes = await fetch(`${baseUrl}/api/v1/orders/853933/actions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: paidReportedCookie },
+      body: JSON.stringify({
+        action: 'request_cancel',
+        comment: 'Дубль запроса',
+        expectedVersion: 3,
+      }),
+    });
+    expect(dupReqCancelRes.status).toBe(422);
 
     // Прямой cancel_order на 853890 (partially_paid) запрещён -> 422
     const forbiddenCancelRes = await fetch(`${baseUrl}/api/v1/orders/853890/actions`, {

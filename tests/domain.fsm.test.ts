@@ -288,6 +288,18 @@ describe('Частичное согласование по Варианту Б, 
       comment: 'Объект заморожен',
     });
     expect(cancelled.processingStatus).toBe('cancelled');
+    expect(cancelled.paymentStatus).toBe('not_invoiced');
+
+    const paymentReportedState: OrderFsmState = {
+      ...unpaidState,
+      processingStatus: 'confirmed',
+      paymentStatus: 'payment_reported',
+    };
+    expect(getAllowedActions(paymentReportedState)).not.toContain('cancel_order');
+    expect(getAllowedActions(paymentReportedState)).toContain('request_cancel');
+    expect(() =>
+      applyOrderAction(paymentReportedState, { action: 'cancel_order' }),
+    ).toThrow(InvalidTransitionError);
 
     const partiallyPaidState: OrderFsmState = {
       ...unpaidState,

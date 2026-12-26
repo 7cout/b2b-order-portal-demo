@@ -79,6 +79,12 @@ export function buildShippingSummary(
   if (processingStatus === 'cancelled') {
     return 'Заявка отменена';
   }
+  if (processingStatus === 'completed') {
+    return 'Выполнена (товар получен)';
+  }
+  if (processingStatus === 'closed_with_issue') {
+    return 'Закрыта с расхождением (акт ТОРГ-2)';
+  }
 
   const activeItems = items.filter((item) => item.status !== 'excluded');
   if (activeItems.length === 0) {

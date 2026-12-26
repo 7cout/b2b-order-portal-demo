@@ -21,6 +21,14 @@ const unestimatedActiveItems = computed(() =>
   props.order.items.filter((i) => i.status === 'pending' || i.status === 'unavailable'),
 );
 
+const hasPendingCancelRequest = computed(
+  () =>
+    props.order.processingStatus !== 'cancelled' &&
+    props.order.processingStatus !== 'completed' &&
+    props.order.processingStatus !== 'closed_with_issue' &&
+    props.order.events.some((ev) => ev.eventType === 'cancel_requested'),
+);
+
 const bannerStyle = computed(() => {
   switch (props.order.processingStatus) {
     case 'clarification_needed':
@@ -103,7 +111,7 @@ const statusGuidance = computed(() => {
         return `Состав спецификации зафиксирован на сумму ${sumText}. Скачайте счёт в карточке «Итог и счёт» ниже и уведомите нас после отправки платёжного поручения.`;
       }
       if (o.paymentStatus === 'payment_reported') {
-        return 'Мы получили ваше уведомление об оплате. После разноски банковской выписки в 1С/ERP заказ автоматически перейдёт в комплектацию и отгрузку.';
+        return 'Мы получили ваше уведомление об оплате. После подтверждения поступления оплаты заказ автоматически перейдёт в комплектацию и отгрузку.';
       }
       return 'Состав заказа зафиксирован и оплачен. Склад комплектует партию к отгрузке.';
     case 'in_delivery':
@@ -253,6 +261,16 @@ const orderedButtons = computed<ActionButtonConfig[]>(() => {
       <strong>Обратите внимание:</strong> состав заявки изменён после выставления счёта
       <span class="font-mono">{{ order.invoice.number }}</span>. Действие «Сообщить об оплате»
       временно недоступно до перевыставления счёта менеджером (или возврата исключённых подобранных позиций).
+    </div>
+
+    <!-- Уведомление об уже отправленном запросе на отмену -->
+    <div
+      v-if="hasPendingCancelRequest"
+      class="mt-3.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
+    >
+      <strong>Запрос на отмену отправлен менеджеру.</strong> Менеджер получил ваше обращение,
+      проверит статус оплаты или отгрузки и свяжется с вами. Если вы передумали отменять заказ,
+      просто напишите в комментарии ниже «Прошу отозвать запрос на отмену».
     </div>
 
     <!-- Процессные кнопки покупателя (строго без дублирования кнопок PDF — ADR-012) -->
