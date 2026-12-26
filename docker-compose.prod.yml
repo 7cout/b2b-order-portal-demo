@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:16-alpine
+    container_name: b2b-portal-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: app
@@ -12,7 +13,9 @@ services:
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     networks:
-      - backend
+      backend:
+        aliases:
+          - b2b-portal-db
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d b2b_portal"]
       interval: 5s
@@ -30,7 +33,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}@db:5432/b2b_portal
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}@b2b-portal-db:5432/b2b_portal
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-30}
       RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
     networks:
