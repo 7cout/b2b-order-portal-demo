@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatKopecks } from '../../shared/money';
 import type { OrganizationDto, OrderSummaryDto } from '../../shared/schemas';
 import {
@@ -25,6 +25,8 @@ const loadError = ref<string | null>(null);
 const searchQuery = ref('');
 const selectedProcessing = ref<ProcessingStatus | ''>('');
 const selectedPayment = ref<PaymentStatus | ''>('');
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let latestRequestSeq = 0;
 
 const hasActiveFilters = computed(
   () =>
@@ -34,6 +36,7 @@ const hasActiveFilters = computed(
 );
 
 async function fetchOrders(): Promise<void> {
+  const reqSeq = ++latestRequestSeq;
   isLoading.value = true;
   loadError.value = null;
   try {
@@ -42,18 +45,38 @@ async function fetchOrders(): Promise<void> {
       processingStatus: selectedProcessing.value || undefined,
       paymentStatus: selectedPayment.value || undefined,
     });
+    if (reqSeq !== latestRequestSeq) return;
     orders.value = res.orders;
     organization.value = res.organization;
     hasModifiedOrders.value = res.hasModifiedOrders;
   } catch (err) {
+    if (reqSeq !== latestRequestSeq) return;
     loadError.value =
       err instanceof ApiClientError
         ? err.message
         : 'Не удалось загрузить список заявок. Проверьте соединение.';
   } finally {
-    isLoading.value = false;
+    if (reqSeq === latestRequestSeq) {
+      isLoading.value = false;
+    }
   }
 }
+
+function handleSearchInput(): void {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+  }
+  searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null;
+    void fetchOrders();
+  }, 220);
+}
+
+onBeforeUnmount(() => {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+  }
+});
 
 onMounted(() => {
   void fetchOrders();
@@ -108,10 +131,10 @@ function formatDateMsk(iso: string): string {
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h1 class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          Все заявки организации
+          Все заявки
         </h1>
         <p class="mt-0.5 text-xs sm:text-sm text-slate-600">
-          {{ organization?.name ?? 'ООО Учебный покупатель' }} · демонстрационные сценарии всех этапов жизненного цикла
+          {{ organization?.name ?? 'ООО Учебный покупатель' }}
         </p>
       </div>
 
@@ -122,7 +145,7 @@ function formatDateMsk(iso: string): string {
         class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
         @click="handleResetAll"
       >
-        Сбросить все изменения к эталону
+        Сбросить изменения
       </button>
     </div>
 
@@ -143,9 +166,9 @@ function formatDateMsk(iso: string): string {
             id="orders-search"
             v-model="searchQuery"
             type="search"
-            placeholder="Например: 853933, Sinikon, DEMO-001, ТОРГ-2…"
+            placeholder="Например: 853933, Sinikon, DEMO-001…"
             class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            @input="fetchOrders"
+            @input="handleSearchInput"
           />
         </div>
 
@@ -269,12 +292,6 @@ function formatDateMsk(iso: string): string {
                     №&nbsp;{{ item.number }}
                   </RouterLink>
                   <span
-                    v-if="item.isReferenceDemo"
-                    class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-200"
-                  >
-                    ★ Учебная (ТЗ)
-                  </span>
-                  <span
                     v-if="item.isModified"
                     class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
                   >
@@ -369,12 +386,6 @@ function formatDateMsk(iso: string): string {
             <div class="flex items-center gap-2">
               <span class="font-mono text-base font-bold text-blue-600">
                 №&nbsp;{{ item.number }}
-              </span>
-              <span
-                v-if="item.isReferenceDemo"
-                class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-200"
-              >
-                ★ Учебная
               </span>
               <span
                 v-if="item.isModified"

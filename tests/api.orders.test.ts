@@ -371,7 +371,7 @@ describe('Интеграционные тесты Express API + PostgreSQL 16 (U
     const cancelledCookie = extractSessionCookie(cancelRes);
     const cancelledOrder = ((await cancelRes.json()) as OrderDetailResponse).order;
     expect(cancelledOrder.processingStatus).toBe('cancelled');
-    expect(cancelledOrder.paymentStatus).toBe('not_invoiced');
+    expect(cancelledOrder.paymentStatus).toBe('unpaid');
     expect(cancelledOrder.allowedActions).toEqual([]);
 
     // Аннулированный счёт отменённой заявки больше не отдаётся (404)
@@ -491,7 +491,7 @@ describe('Интеграционные тесты Express API + PostgreSQL 16 (U
     expect(torg2Order.processingStatus).toBe('closed_with_issue');
     expect(torg2Order.allowedActions).toEqual([]);
     expect(torg2Order.canComment).toBe(false);
-    expect(torg2Order.resolutionNote).toContain('ТОРГ-2');
+    expect(torg2Order.resolutionNote).toContain('акт № 18-К');
   });
 
   it('UC-09: комментарии менеджеру (POST /comments), валидация 1..1000 и запрет в терминальных статусах', async () => {

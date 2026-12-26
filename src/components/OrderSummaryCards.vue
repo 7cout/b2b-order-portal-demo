@@ -13,20 +13,16 @@ const isPayerOpenOnMobile = ref(false);
 
 const isCancelled = computed(() => props.order.processingStatus === 'cancelled');
 
-const unestimatedCount = computed(
-  () => props.order.pendingCount + props.order.unavailableCount,
-);
-
 const totalHeadingLabel = computed(() => {
   const o = props.order;
   if (o.processingStatus === 'cancelled') {
     return `Заявка отменена (${o.totalCount} поз.)`;
   }
   if (o.processedCount === 0) {
-    return `Стоимость уточняется (в работе ${o.activeCount} поз.)`;
+    return `Стоимость уточняется (${o.activeCount} поз. в подборе)`;
   }
   if (o.isPreliminaryTotal) {
-    return `Предварительный итог (${o.processedCount} из ${o.activeCount} активных позиций)`;
+    return `Предварительный итог (${o.processedCount} из ${o.activeCount} поз.)`;
   }
   return `Итоговая сумма заказа (${o.processedCount} поз.)`;
 });
@@ -104,27 +100,15 @@ async function copyPayerDetails(): Promise<void> {
             >
               — · Ожидает оценки
             </span>
-
-            <span
-              v-if="order.isPreliminaryTotal && order.processedCount > 0"
-              class="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200"
-            >
-              Предварительный расчёт
-            </span>
           </template>
         </div>
 
-        <!-- Примечание по НДС и неоценённым позициям -->
+        <!-- Примечание по НДС -->
         <p v-if="isCancelled" class="mt-2 text-xs leading-relaxed text-slate-500">
           Расчёт стоимости и подбор позиций закрыты в связи с отменой заявки.
         </p>
         <p v-else class="mt-2 text-xs leading-relaxed text-slate-600">
           {{ order.vatNote }}
-          <template v-if="unestimatedCount > 0">
-            <span class="font-medium text-amber-800">
-              Не включено в итог: {{ unestimatedCount }} поз. ({{ order.pendingQuantityTotal }} шт./ед.) в подборе — сумма изменится после оценки.
-            </span>
-          </template>
         </p>
 
         <!-- Прогресс частичной или полной оплаты -->
@@ -184,7 +168,7 @@ async function copyPayerDetails(): Promise<void> {
               v-if="order.invoice.isStale"
               class="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900"
             >
-              Требует перевыставления
+              Неактуален — ждёт перевыставления
             </span>
           </div>
 
@@ -192,15 +176,21 @@ async function copyPayerDetails(): Promise<void> {
             v-if="order.invoice.isStale"
             class="mt-1.5 text-xs leading-relaxed text-amber-800"
           >
-            Предварительный счёт сформирован на {{ formatKopecks(order.invoice.amountKopecks) }},
-            а текущий состав заявки составляет {{ formatKopecks(order.totalKopecks) }}.
+            Счёт выставлен на старую сумму {{ formatKopecks(order.invoice.amountKopecks) }},
+            а текущий итог заявки — {{ formatKopecks(order.totalKopecks) }}. Менеджер перевыставит
+            обновлённый счёт.
           </p>
 
           <div class="mt-3 flex flex-wrap items-center gap-2.5 print:hidden">
             <a
               :href="order.invoice.downloadUrl"
               :download="order.invoice.filename"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              :class="[
+                'inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold shadow-2xs transition focus:outline-none focus:ring-2 focus:ring-blue-500/30',
+                order.invoice.isStale
+                  ? 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
+                  : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50',
+              ]"
             >
               <svg class="h-4 w-4 text-blue-600" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path
@@ -211,7 +201,7 @@ async function copyPayerDetails(): Promise<void> {
                   stroke-linejoin="round"
                 />
               </svg>
-              <span>Скачать счёт PDF</span>
+              <span>{{ order.invoice.isStale ? 'Старый счёт PDF' : 'Скачать счёт PDF' }}</span>
             </a>
 
             <a

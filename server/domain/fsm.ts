@@ -493,7 +493,7 @@ export function applyOrderAction(
 
       return {
         processingStatus: 'cancelled',
-        paymentStatus: 'not_invoiced',
+        paymentStatus,
         items: [...items],
         autoExcludedLineNumbers: [],
         event: {

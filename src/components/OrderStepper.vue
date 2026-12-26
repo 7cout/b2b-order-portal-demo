@@ -20,6 +20,15 @@ const currentStep = computed<StepperItem>(() => {
   );
 });
 
+const showWarningMark = computed(
+  () =>
+    props.processingStatus === 'clarification_needed' ||
+    props.processingStatus === 'delivery_issue' ||
+    props.processingStatus === 'cancelled',
+);
+
+const isCancelledStepper = computed(() => props.processingStatus === 'cancelled');
+
 const progressPercent = computed(() => {
   if (props.processingStatus === 'completed' || props.processingStatus === 'closed_with_issue') {
     return 100;
@@ -72,7 +81,10 @@ const barToneClasses: Record<BadgeTone, string> = {
       <li
         v-for="(step, idx) in stepper.steps"
         :key="step.key"
-        class="relative flex flex-col items-start"
+        :class="[
+          'relative flex flex-col items-start',
+          isCancelledStepper && step.state === 'upcoming' ? 'opacity-45' : '',
+        ]"
       >
         <div class="flex w-full items-center">
           <!-- Круг индикатора шага -->
@@ -103,7 +115,7 @@ const barToneClasses: Record<BadgeTone, string> = {
               circleClasses[step.tone],
             ]"
           >
-            <template v-if="step.tone === 'rose' || step.tone === 'amber'">!</template>
+            <template v-if="showWarningMark">!</template>
             <template v-else>{{ step.index }}</template>
           </span>
 

@@ -60,20 +60,24 @@ const modalConfig = computed(() => {
   switch (props.action) {
     case 'confirm_order':
       if (o.processingStatus === 'partial_quote') {
+        const excludedText =
+          unestimatedItemsToAutoExclude.value.length === 1 && unestimatedItemsToAutoExclude.value[0]
+            ? `«${unestimatedItemsToAutoExclude.value[0].clientName}» (${unestimatedItemsToAutoExclude.value[0].quantity}\u00A0${unestimatedItemsToAutoExclude.value[0].unit}) не войдёт в этот заказ.`
+            : `Необработанные позиции (${unestimatedItemsToAutoExclude.value.length} шт.) не войдут в этот заказ.`;
         return {
-          title: `Согласовать ${o.processedCount} подобранных позиций?`,
-          description: `Сумма заказа зафиксируется на уровне ${sum}. Необработанные позиции будут автоматически исключены из этого заказа, чтобы не задерживать поставку (Вариант Б):`,
+          title: `Согласовать ${o.processedCount} готовых позиций?`,
+          description: `${excludedText} Сумма заказа зафиксируется на ${sum}.`,
           submitLabel: `Согласовать ${o.processedCount} поз. на ${sum}`,
           isDanger: false,
           successToast: `Согласовано ${o.processedCount} поз. Необработанные позиции исключены из заказа.`,
         };
       }
       return {
-        title: 'Подтвердить согласование спецификации?',
-        description: `После согласования состав из ${o.processedCount} позиций на сумму ${sum} будет зафиксирован и передан для контроля оплаты и комплектации.`,
-        submitLabel: 'Подтвердить согласование',
+        title: 'Подтвердить заказ?',
+        description: `Состав из ${o.processedCount} позиций на сумму ${sum} будет зафиксирован. После подтверждения изменить список позиций будет нельзя.`,
+        submitLabel: 'Подтвердить заказ',
         isDanger: false,
-        successToast: 'Предложение согласовано покупателем',
+        successToast: 'Предложение согласовано',
       };
 
     case 'answer_clarification':
@@ -138,7 +142,7 @@ const modalConfig = computed(() => {
       return {
         title: 'Сообщить о расхождении при приёмке',
         description:
-          'Зафиксируйте первичное обращение по поставке. Оформление юридического акта ТОРГ-2 и корректировочного УПД выполняется менеджером и бухгалтерией в контуре ERP.',
+          'Опишите проблему, чтобы менеджер оперативно связался с вами и помог с заменой, довозом или оформлением акта.',
         submitLabel: 'Зафиксировать проблему',
         isDanger: true,
         successToast: 'Обращение по приёмке зафиксировано и передано менеджеру',
@@ -208,7 +212,7 @@ function handleSubmit(): void {
           {{ modalConfig.description }}
         </p>
 
-        <!-- Список автоматически исключаемых позиций при частичном согласовании (Вариант Б — ADR-009) -->
+        <!-- Список позиций, которые не войдут в заказ при частичном согласовании -->
         <ul
           v-if="action === 'confirm_order' && order.processingStatus === 'partial_quote' && unestimatedItemsToAutoExclude.length > 0"
           class="mt-3 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"

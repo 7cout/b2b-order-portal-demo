@@ -370,7 +370,7 @@ const unestimatedActiveCount = computed(
     </div>
 
     <!-- Мобильные вертикальные карточки (375px, < md) без горизонтального скролла и обрезки -->
-    <div class="divide-y divide-slate-200 p-3 space-y-3 md:hidden print:hidden">
+    <div class="p-3 space-y-3 md:hidden print:hidden">
       <article
         v-for="item in order.items"
         v-show="isItemVisible(item)"
@@ -536,7 +536,7 @@ const unestimatedActiveCount = computed(
           <div class="text-xs sm:text-sm text-slate-700">
             <template v-if="order.processedCount > 0">
               Итого по <strong class="tabular-nums">{{ order.processedCount }}</strong> подобранным
-              позициям (<span class="tabular-nums">{{ order.matchedQuantityTotal }}</span> ед.):
+              позициям:
             </template>
             <template v-else>
               Подобранных позиций с зафиксированной ценой пока нет:
@@ -555,8 +555,7 @@ const unestimatedActiveCount = computed(
           v-if="unestimatedActiveCount > 0"
           class="mt-1 text-xs text-amber-800"
         >
-          + {{ unestimatedActiveCount }} поз. ({{ order.pendingQuantityTotal }} шт./ед.) ожидает
-          оценки поставщика — итоговая сумма обновится после завершения подбора.
+          Ещё в подборе: {{ unestimatedActiveCount }} поз.
         </p>
         <p v-if="order.excludedCount > 0" class="mt-0.5 text-xs text-slate-500">
           Исключено покупателем из расчёта: {{ order.excludedCount }} поз.

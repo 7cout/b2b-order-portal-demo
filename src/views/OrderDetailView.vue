@@ -131,7 +131,7 @@ async function handleResetOrder(): Promise<void> {
           to="/"
           class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
         >
-          Открыть эталон № 853933
+          Открыть заявку № 853933
         </RouterLink>
         <RouterLink
           to="/orders"
@@ -150,13 +150,6 @@ async function handleResetOrder(): Promise<void> {
           <h1 class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             Заявка <span class="font-mono">№&nbsp;{{ order.number }}</span>
           </h1>
-
-          <span
-            v-if="order.isReferenceDemo"
-            class="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-200 print:hidden"
-          >
-            ★ Учебная заявка ТЗ
-          </span>
 
           <div
             v-if="order.isModified"

@@ -33,7 +33,6 @@ const bannerStyle = computed(() => {
   switch (props.order.processingStatus) {
     case 'clarification_needed':
       return 'border-amber-300 bg-amber-50/70';
-    case 'partial_quote':
     case 'quote_ready':
       return 'border-blue-200 bg-blue-50/40';
     case 'delivery_issue':
@@ -51,34 +50,42 @@ const statusHeadline = computed(() => {
   const o = props.order;
   switch (o.processingStatus) {
     case 'received':
-      return 'Заявка принята и ожидает начала подбора';
+      return 'Заявка получена. Действий не требуется';
     case 'matching':
-      return 'Менеджер подбирает товары поставщиков и уточняет цены';
+      return 'Идёт подбор позиций. Действий не требуется';
     case 'clarification_needed':
-      return 'Требуется ваше решение по проблемной позиции';
+      return 'Нужен ваш ответ по замене позиции';
     case 'partial_quote':
-      return `Подобраны ${o.processedCount} из ${o.activeCount} активных позиций — требуется ваше решение или ожидание полного подбора`;
+      return o.paymentStatus === 'payment_reported'
+        ? `Подобрали ${o.processedCount} из ${o.activeCount} позиций, оплата проверяется`
+        : `Подобрали ${o.processedCount} из ${o.activeCount} позиций. Действий не требуется`;
     case 'quote_ready':
-      return 'Предложение полностью сформировано и готово к согласованию';
+      return 'Предложение готово — подтвердите заказ';
     case 'confirmed':
-      return o.paymentStatus === 'paid'
-        ? 'Заявка согласована и оплачена — готовится к отгрузке'
-        : o.paymentStatus === 'partially_paid'
-          ? 'Заявка согласована, зачислена частичная оплата — ожидается доплата остатка'
-          : o.paymentStatus === 'payment_reported'
-            ? 'Заявка согласована — бухгалтерия проверяет поступление оплаты'
-            : 'Заявка согласована — состав заказа зафиксирован';
+      if (o.invoice?.isStale) {
+        return 'Заказ согласован — ждём обновлённый счёт';
+      }
+      if (o.paymentStatus === 'paid') {
+        return 'Заказ согласован и оплачен';
+      }
+      if (o.paymentStatus === 'partially_paid') {
+        return 'Зачислен аванс — ожидается доплата остатка';
+      }
+      if (o.paymentStatus === 'payment_reported') {
+        return 'Заказ согласован — проверяем оплату';
+      }
+      return 'Заказ согласован — можно оплачивать счёт';
     case 'in_delivery':
-      return 'Заказ отгружен и следует на объект — подтвердите приёмку после выгрузки';
+      return 'Заказ в доставке — подтвердите получение';
     case 'delivery_issue':
-      return 'Зафиксировано расхождение при приёмке — менеджер урегулирует поставку';
+      return 'Обращение по приёмке в работе у менеджера';
     case 'completed':
-      return 'Заявка успешно выполнена — товар принят покупателем';
+      return 'Заказ выполнен и принят';
     case 'closed_with_issue':
-      return 'Заявка закрыта с расхождением по акту ТОРГ-2 (в контуре ERP и бухгалтерии)';
+      return 'Заказ закрыт с расхождением';
     case 'cancelled':
     default:
-      return 'Заявка отменена и находится в архиве';
+      return 'Заявка отменена';
   }
 });
 
@@ -88,46 +95,59 @@ const statusGuidance = computed(() => {
 
   switch (o.processingStatus) {
     case 'received':
-      return 'Действий от вас сейчас не требуется. Как только инженер отдела комплектации сформирует предложение, здесь появятся подобранные аналоги и счёт.';
+      return 'Менеджер скоро начнёт подбор позиций и подготовит предложение.';
     case 'matching':
-      return `В работе ${o.activeCount} поз. Счёт будет сформирован после расчёта цен и сроков поставки. При необходимости вы можете отправить уточнение менеджеру в блоке комментариев ниже.`;
+      return `Подбираем товары поставщиков по ${o.activeCount} позициям. Сообщим, когда появятся цены и счёт.`;
     case 'clarification_needed':
-      return 'Ответьте на вопрос менеджера по замене позиции либо исключите недоступную строку в таблице позиций ниже, чтобы продолжить оформление заказа.';
+      return 'Ответьте на вопрос менеджера ниже или исключите недоступную позицию из таблицы.';
     case 'partial_quote': {
       const firstPending = unestimatedActiveItems.value[0];
-      const pendingDesc =
+      const pendingName =
         unestimatedActiveItems.value.length === 1 && firstPending
-          ? `Позиция №${firstPending.lineNumber} «${firstPending.clientName}» (${firstPending.quantity}\u00A0${firstPending.unit}) ожидает подбора`
-          : `Ожидают оценки позиций: ${unestimatedActiveItems.value.length}`;
-      return `Предварительная сумма по ${o.processedCount} подобранным позициям составляет ${sumText}. ${pendingDesc} — итоговая сумма изменится после её оценки. Вы можете согласовать ${o.processedCount} готовых позиций уже сейчас (необработанные будут исключены из заказа), сообщить об оплате предварительного счёта или дождаться завершения подбора.`;
+          ? `${firstPending.clientName} (${firstPending.quantity}\u00A0${firstPending.unit})`
+          : `ещё ${unestimatedActiveItems.value.length} поз.`;
+
+      if (o.paymentStatus === 'payment_reported') {
+        return `Уведомление об оплате получено. ${pendingName} ещё ищем — когда найдём, обновим заявку. От вас пока ничего не нужно.`;
+      }
+      if (o.invoice?.isStale) {
+        return `${pendingName} ещё ищем, а состав подобранных позиций изменился (${sumText}). Менеджер обновит расчёт и перевыставит счёт.`;
+      }
+      return `${pendingName} ещё ищем, поэтому итог ${sumText} может вырасти. Сообщим, когда предложение будет полным — либо вы можете сразу оформить ${o.processedCount} готовых позиций.`;
     }
     case 'quote_ready':
-      return `Все активные позиции (${o.processedCount}\u00A0поз.) оценены на сумму ${sumText}. Проверьте сопоставленные товары и сроки отгрузки в спецификации и подтвердите согласие с предложением.`;
+      if (o.invoice?.isStale) {
+        return `Подобраны ${o.processedCount} поз. на ${sumText}. Проверьте товары и согласуйте заказ — после этого менеджер перевыставит счёт на новую сумму.`;
+      }
+      return `Все ${o.processedCount} позиций оценены на ${sumText}. Проверьте аналоги и сроки отгрузки в таблице и подтвердите заказ.`;
     case 'confirmed':
+      if (o.invoice?.isStale) {
+        return `Состав заказа изменился, новая сумма — ${sumText}. Менеджер перевыставит счёт на эту сумму, и он появится в блоке «Итог и счёт» ниже.`;
+      }
       if (o.paymentStatus === 'partially_paid') {
-        return `Состав спецификации заморожен. Зачислено ${formatKopecks(o.paidKopecks)} из ${sumText} (остаток к доплате: ${formatKopecks(o.remainingKopecks)}). После перечисления остатка нажмите «Сообщить о доплате». Прямая отмена заблокирована из-за зачисленных средств — при необходимости отправьте запрос менеджеру.`;
+        return `Зачислено ${formatKopecks(o.paidKopecks)} из ${sumText}, остаток к доплате — ${formatKopecks(o.remainingKopecks)}. После перевода остатка нажмите «Сообщить о доплате».`;
       }
       if (o.paymentStatus === 'unpaid') {
-        return `Состав спецификации зафиксирован на сумму ${sumText}. Скачайте счёт в карточке «Итог и счёт» ниже и уведомите нас после отправки платёжного поручения.`;
+        return `Состав и сумма ${sumText} зафиксированы. Скачайте счёт ниже и сообщите об оплате после отправки платежа.`;
       }
       if (o.paymentStatus === 'payment_reported') {
-        return 'Мы получили ваше уведомление об оплате. После подтверждения поступления оплаты заказ автоматически перейдёт в комплектацию и отгрузку.';
+        return 'Мы получили ваше уведомление об оплате. После подтверждения поступления средств передадим заказ в отгрузку.';
       }
-      return 'Состав заказа зафиксирован и оплачен. Склад комплектует партию к отгрузке.';
+      return 'Оплата получена полностью. Склад готовит заказ к отгрузке.';
     case 'in_delivery':
-      return 'После приёмки партии на объекте нажмите «Подтвердить получение». Если при выгрузке обнаружены бой, пересорт или недопоставка, зафиксируйте обращение кнопкой «Сообщить о проблеме с поставкой».';
+      return 'После выгрузки на объекте подтвердите получение. Если заметите брак, пересорт или недопоставку — зафиксируйте проблему кнопкой ниже.';
     case 'delivery_issue':
-      return 'Претензионный отдел и персональный менеджер уже получили ваше обращение. Если поставщик оперативно довёз или заменил товар на объекте, вы можете подтвердить завершение приёмки. Оформление акта ТОРГ-2, корректировочного УПД и возврат средств выполняются в контуре ERP и бухгалтерии.';
+      return 'Менеджер уже решает вопрос по поставке. Если товар довезли или заменили — подтвердите получение; оформление акта и возврата выполняется отдельно с менеджером.';
     case 'completed':
-      return 'Все позиции поставлены и приняты без замечаний. Карточка заявки и PDF-счёт доступны в архиве для просмотра и печати.';
+      return 'Поставка принята без замечаний. Документы доступны для просмотра и печати.';
     case 'closed_with_issue':
       return (
         o.resolutionNote ??
-        'Заявка закрыта в учётной системе поставщика на основании акта расхождений ТОРГ-2. Юридическое урегулирование (корректировочный УПД в ЭДО и возврат переплаты на расчётный счёт) проводится бухгалтерией вне клиентского портала.'
+        'Заказ закрыт с расхождением при приёмке. Документы и возврат разницы оформляются через менеджера.'
       );
     case 'cancelled':
     default:
-      return o.resolutionNote ?? 'Заявка закрыта до оплаты и отгрузки. Изменение данных недоступно.';
+      return o.resolutionNote ?? 'Заявка закрыта и переведена в архив.';
   }
 });
 
@@ -156,20 +176,18 @@ const orderedButtons = computed<ActionButtonConfig[]>(() => {
   if (hasAction('answer_clarification')) {
     list.push({
       action: 'answer_clarification',
-      label: 'Ответить на вопрос менеджера',
+      label: 'Ответить менеджеру',
       variant: makeVariant('primary'),
     });
   }
 
   if (hasAction('confirm_order')) {
-    const label =
-      o.processingStatus === 'partial_quote'
-        ? `Согласовать ${o.processedCount} поз.`
-        : 'Согласовать предложение';
+    // В partial_quote согласование исключает 10-ю позицию, поэтому это вторичная кнопка, а не рекомендуемый Primary CTA
+    const isPartial = o.processingStatus === 'partial_quote';
     list.push({
       action: 'confirm_order',
-      label,
-      variant: makeVariant('primary'),
+      label: isPartial ? `Согласовать ${o.processedCount} поз. без ожидания` : 'Согласовать предложение',
+      variant: isPartial ? 'secondary' : makeVariant('primary'),
     });
   }
 
@@ -186,12 +204,13 @@ const orderedButtons = computed<ActionButtonConfig[]>(() => {
   }
 
   if (hasAction('report_payment')) {
+    const isOptionalPrepay = o.processingStatus === 'partial_quote';
     const label =
       o.paymentStatus === 'partially_paid' ? 'Сообщить о доплате' : 'Сообщить об оплате';
     list.push({
       action: 'report_payment',
       label,
-      variant: makeVariant('primary'),
+      variant: isOptionalPrepay ? 'secondary' : makeVariant('primary'),
     });
   }
 
@@ -228,11 +247,7 @@ const orderedButtons = computed<ActionButtonConfig[]>(() => {
     :class="['rounded-xl border p-4 sm:p-5 transition-colors print-card-flat', bannerStyle]"
     aria-label="Текущее состояние и действия по заявке"
   >
-    <div class="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-      Что сейчас происходит и что делать дальше
-    </div>
-
-    <h2 class="mt-1 text-base font-semibold text-slate-900 sm:text-lg">
+    <h2 class="text-base font-semibold text-slate-900 sm:text-lg">
       {{ statusHeadline }}
     </h2>
 
@@ -243,37 +258,27 @@ const orderedButtons = computed<ActionButtonConfig[]>(() => {
     <!-- Выделенный блок вопроса менеджера в статусе clarification_needed -->
     <div
       v-if="order.processingStatus === 'clarification_needed' && order.clarificationQuestion"
-      class="mt-3.5 rounded-lg border border-amber-300 bg-white p-3.5 text-sm text-slate-800"
+      class="mt-3 rounded-lg border border-amber-300 bg-white p-3.5 text-sm text-slate-800"
     >
       <div class="text-xs font-semibold text-amber-800">
-        Вопрос менеджера отдела комплектации:
+        Вопрос менеджера:
       </div>
       <p class="mt-1 leading-relaxed">
         {{ order.clarificationQuestion }}
       </p>
     </div>
 
-    <!-- Предупреждение о блокировке уведомления об оплате при устаревшем счёте -->
-    <div
-      v-if="order.invoice?.isStale && (order.paymentStatus === 'unpaid' || order.paymentStatus === 'partially_paid')"
-      class="mt-3.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
-    >
-      <strong>Обратите внимание:</strong> состав заявки изменён после выставления счёта
-      <span class="font-mono">{{ order.invoice.number }}</span>. Действие «Сообщить об оплате»
-      временно недоступно до перевыставления счёта менеджером (или возврата исключённых подобранных позиций).
-    </div>
-
     <!-- Уведомление об уже отправленном запросе на отмену -->
     <div
       v-if="hasPendingCancelRequest"
-      class="mt-3.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
+      class="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
     >
-      <strong>Запрос на отмену отправлен менеджеру.</strong> Менеджер получил ваше обращение,
-      проверит статус оплаты или отгрузки и свяжется с вами. Если вы передумали отменять заказ,
-      просто напишите в комментарии ниже «Прошу отозвать запрос на отмену».
+      <strong>Запрос на отмену отправлен менеджеру.</strong> Менеджер проверит статус оплаты или
+      отгрузки и свяжется с вами. Если вы передумали отменять заказ, напишите в комментарии ниже
+      «Прошу отозвать запрос на отмену».
     </div>
 
-    <!-- Процессные кнопки покупателя (строго без дублирования кнопок PDF — ADR-012) -->
+    <!-- Процессные кнопки покупателя (кнопки PDF живут только в карточке «Итог и счёт») -->
     <div
       v-if="orderedButtons.length > 0"
       class="mt-4 flex flex-wrap items-center gap-2.5 print:hidden"
@@ -284,7 +289,7 @@ const orderedButtons = computed<ActionButtonConfig[]>(() => {
         type="button"
         :disabled="isMutating"
         :class="[
-          'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
+          'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
           btn.variant === 'primary'
             ? 'bg-blue-600 text-white shadow-xs hover:bg-blue-700 focus:ring-blue-500'
             : btn.variant === 'danger'

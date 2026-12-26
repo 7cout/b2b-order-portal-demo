@@ -288,7 +288,7 @@ describe('Частичное согласование по Варианту Б, 
       comment: 'Объект заморожен',
     });
     expect(cancelled.processingStatus).toBe('cancelled');
-    expect(cancelled.paymentStatus).toBe('not_invoiced');
+    expect(cancelled.paymentStatus).toBe('unpaid');
 
     const paymentReportedState: OrderFsmState = {
       ...unpaidState,

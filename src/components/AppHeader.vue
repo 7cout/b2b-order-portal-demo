@@ -57,7 +57,8 @@ function handlePrint(): void {
             to="/"
             class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 transition hover:bg-blue-100"
           >
-            <span>Заявка № 853933 (эталон ТЗ)</span>
+            <span aria-hidden="true">←</span>
+            <span>К заявке № 853933</span>
           </RouterLink>
         </nav>
       </div>
